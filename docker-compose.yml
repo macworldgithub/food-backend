@@ -1,0 +1,77 @@
+version: '3.9'
+
+services:
+  # ─── MongoDB ─────────────────────────────────
+  mongodb:
+    image: mongo:7.0
+    container_name: regola-mongodb
+    restart: unless-stopped
+    ports:
+      - '27017:27017'
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: regola
+      MONGO_INITDB_ROOT_PASSWORD: regola_secret
+      MONGO_INITDB_DATABASE: regola_dev
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - regola-network
+
+  # ─── Redis (for Bull queues) ─────────────────
+  redis:
+    image: redis:7.2-alpine
+    container_name: regola-redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    networks:
+      - regola-network
+
+  # ─── Backend ─────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: regola-backend
+    restart: unless-stopped
+    ports:
+      - '5000:5000'
+    env_file:
+      - ./backend/.env
+    environment:
+      - MONGODB_URI=mongodb://regola:regola_secret@mongodb:27017/regola_dev?authSource=admin
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+    depends_on:
+      - mongodb
+      - redis
+    volumes:
+      - ./backend/uploads:/app/uploads
+    networks:
+      - regola-network
+
+  # ─── Frontend ────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: regola-frontend
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    env_file:
+      - ./frontend/.env
+    depends_on:
+      - backend
+    networks:
+      - regola-network
+
+volumes:
+  mongodb_data:
+  redis_data:
+
+networks:
+  regola-network:
+    driver: bridge
