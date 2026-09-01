@@ -1,10 +1,10 @@
-import mongoose, { Document, Schema } from "mongoose";
+import mongoose, { Document, Schema } from 'mongoose';
 
 export enum UserRole {
-  ADMIN = "Admin",
-  CONTRIBUTOR = "Contributor",
-  REVIEWER = "Reviewer",
-  APPROVER = "Approver",
+  ADMIN = 'Admin',
+  CONTRIBUTOR = 'Contributor',
+  REVIEWER = 'Reviewer',
+  APPROVER = 'Approver',
 }
 
 export interface IUser extends Document {
@@ -47,7 +47,7 @@ const userSchema = new Schema<IUser>(
 
     workspaceId: {
       type: Schema.Types.ObjectId,
-      ref: "Workspace",
+      ref: 'Workspace',
       required: true,
     },
 
@@ -64,7 +64,7 @@ const userSchema = new Schema<IUser>(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
-export const User = mongoose.model<IUser>("User", userSchema);
+export const User = mongoose.model<IUser>('User', userSchema);

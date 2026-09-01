@@ -1,8 +1,9 @@
-import bcrypt from "bcrypt";
-import jwt, { SignOptions } from "jsonwebtoken";
-
-import {User} from "../../models/user/User.model"
-import { Workspace } from "../../models//workspace/workspace.model";
+import bcrypt from 'bcrypt';
+import jwt, { SignOptions } from 'jsonwebtoken';
+import crypto from 'crypto';
+import { PasswordResetToken } from '../../models/user/password.model';
+import { User, UserRole } from '../../models/user/User.model';
+import { Workspace } from '../../models//workspace/workspace.model';
 
 interface RegisterData {
   email: string;
@@ -10,6 +11,7 @@ interface RegisterData {
   firstName?: string;
   lastName?: string;
   workspaceName: string;
+  role?: UserRole;
 }
 
 interface LoginData {
@@ -19,19 +21,13 @@ interface LoginData {
 
 export class AuthService {
   async register(data: RegisterData) {
-    const {
-      email,
-      password,
-      firstName,
-      lastName,
-      workspaceName,
-    } = data;
+    const { email, password, firstName, lastName, workspaceName, role = UserRole.ADMIN } = data;
 
     // 1. Check if email already exists
     const existingUser = await User.findOne({ email });
 
     if (existingUser) {
-      throw new Error("Email already registered");
+      throw new Error('Email already registered');
     }
 
     // 2. Create workspace
@@ -49,7 +45,7 @@ export class AuthService {
       firstName,
       lastName,
       workspaceId: workspace._id,
-      role: "Admin",
+      role,
     });
 
     // 5. Generate JWT
@@ -76,24 +72,21 @@ export class AuthService {
     const { email, password } = data;
 
     // password has select:false
-    const user = await User.findOne({ email }).select("+password");
+    const user = await User.findOne({ email }).select('+password');
 
     if (!user) {
-      throw new Error("Invalid email or password");
+      throw new Error('Invalid email or password');
     }
 
     if (!user.isActive) {
-      throw new Error("Account is disabled");
+      throw new Error('Account is disabled');
     }
 
     // Compare password
-    const isPasswordValid = await bcrypt.compare(
-      password,
-      user.password
-    );
+    const isPasswordValid = await bcrypt.compare(password, user.password);
 
     if (!isPasswordValid) {
-      throw new Error("Invalid email or password");
+      throw new Error('Invalid email or password');
     }
 
     const token = this.generateToken({
@@ -115,21 +108,127 @@ export class AuthService {
     };
   }
 
-  private generateToken(payload: {
-    userId: string;
-    workspaceId: string;
-    role: string;
-  }) {
+  async forgotPassword(email: string) {
+    const user = await User.findOne({
+      email: email.toLowerCase().trim(),
+    });
+
+    // Don't reveal whether email exists
+    if (!user) {
+      return;
+    }
+
+    // Remove previous reset tokens
+    await PasswordResetToken.deleteMany({
+      userId: user._id,
+    });
+
+    // Generate random token
+    const rawToken = crypto.randomBytes(32).toString('hex');
+
+    // Hash token before saving
+    const hashedToken = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+    // Token valid for 15 minutes
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+    await PasswordResetToken.create({
+      userId: user._id,
+      token: hashedToken,
+      expiresAt,
+    });
+
+    // TODO: Send email
+    console.log(`Password reset token for ${user.email}: ${rawToken}`);
+
+    return;
+  }
+
+  async getMe(userId: string) {
+    const user = await User.findById(userId).select('-password');
+
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    return {
+      id: user._id,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      role: user.role,
+      workspaceId: user.workspaceId,
+      isActive: user.isActive,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    };
+  }
+
+  private generateToken(payload: { userId: string; workspaceId: string; role: string }) {
     const jwtSecret = process.env.JWT_SECRET;
     const jwtExpiresIn = process.env.JWT_EXPIRES_IN;
 
     if (!jwtSecret) {
-      throw new Error("JWT_SECRET is not configured");
+      throw new Error('JWT_SECRET is not configured');
     }
 
     return jwt.sign(payload, jwtSecret, {
-      expiresIn: (jwtExpiresIn || "7d") as SignOptions["expiresIn"],
+      expiresIn: (jwtExpiresIn || '7d') as SignOptions['expiresIn'],
     });
+  }
+
+  async resetPassword(token: string, newPassword: string) {
+    const hashedToken = crypto.createHash('sha256').update(token).digest('hex');
+
+    const resetToken = await PasswordResetToken.findOne({
+      token: hashedToken,
+      expiresAt: { $gt: new Date() },
+    });
+
+    if (!resetToken) {
+      throw new Error('Invalid or expired password reset token');
+    }
+
+    const user = await User.findById(resetToken.userId);
+
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 12);
+
+    user.password = hashedPassword;
+
+    await user.save();
+
+    // Token can no longer be reused
+    await PasswordResetToken.deleteOne({
+      _id: resetToken._id,
+    });
+
+    return true;
+  }
+
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    const user = await User.findById(userId).select('+password');
+
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    const isPasswordValid = await bcrypt.compare(currentPassword, user.password);
+
+    if (!isPasswordValid) {
+      throw new Error('Current password is incorrect');
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 12);
+
+    user.password = hashedPassword;
+
+    await user.save();
+
+    return true;
   }
 }
 
