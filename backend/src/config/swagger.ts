@@ -7,13 +7,36 @@ const options: swaggerJSDoc.Options = {
     info: {
       title: 'Regola API',
       version: '1.0.0',
-      description: 'API documentation for the Regola compliance platform',
+      description: 'API documentation for the Regola food & beverage compliance platform',
     },
 
     servers: [
       {
         url: 'http://localhost:5000/api/',
         description: 'Local development server',
+      },
+    ],
+
+    tags: [
+      {
+        name: 'Authentication',
+        description: 'User authentication and workspace access management',
+      },
+      {
+        name: 'Reviews',
+        description: 'Product claim review creation and management',
+      },
+      {
+        name: 'Documents',
+        description: 'Review document upload and OCR processing',
+      },
+      {
+        name: 'Analysis',
+        description: 'Regulatory compliance analysis engine',
+      },
+      {
+        name: 'Approvals',
+        description: 'Review approval workflow and comments',
       },
     ],
 

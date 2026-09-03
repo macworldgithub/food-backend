@@ -1,7 +1,7 @@
-import { Request, Response, NextFunction } from "express";
-import jwt from "jsonwebtoken";
+import { Request, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
 
-import { User } from "../models/user/User.model";
+import { User } from '../models/user/User.model';
 
 export interface AuthenticatedRequest extends Request {
   user?: {
@@ -12,15 +12,15 @@ export interface AuthenticatedRequest extends Request {
 }
 
 export const authenticate = async (
-  req: AuthenticatedRequest,
+  req: AuthenticatedRequest,  
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ) => {
   try {
     const jwtSecret = process.env.JWT_SECRET;
 
     if (!jwtSecret) {
-      throw new Error("JWT_SECRET is not configured");
+      throw new Error('JWT_SECRET is not configured');
     }
 
     const authHeader = req.headers.authorization;
@@ -28,16 +28,16 @@ export const authenticate = async (
     if (!authHeader) {
       return res.status(401).json({
         success: false,
-        message: "Authentication required",
+        message: 'Authentication required',
       });
     }
 
-    const [type, token] = authHeader.split(" ");
+    const [type, token] = authHeader.split(' ');
 
-    if (type !== "Bearer" || !token) {
+    if (type !== 'Bearer' || !token) {
       return res.status(401).json({
         success: false,
-        message: "Invalid authorization format",
+        message: 'Invalid authorization format',
       });
     }
 
@@ -52,14 +52,14 @@ export const authenticate = async (
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: "User not found",
+        message: 'User not found',
       });
     }
 
     if (!user.isActive) {
       return res.status(401).json({
         success: false,
-        message: "Account is disabled",
+        message: 'Account is disabled',
       });
     }
 
@@ -73,7 +73,7 @@ export const authenticate = async (
   } catch (error) {
     return res.status(401).json({
       success: false,
-      message: "Invalid or expired token",
+      message: 'Invalid or expired token',
     });
   }
 };
